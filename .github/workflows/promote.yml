@@ -1,0 +1,85 @@
+name: Promote snap
+
+on:
+  workflow_dispatch:
+    inputs:
+      from-channel:
+        description: "Channel to promote from"
+        type: choice
+        options:
+          - edge
+          - beta
+          - candidate
+        default: edge
+      to-channel:
+        description: "Channel to promote to (walks the ladder if several steps)"
+        type: choice
+        options:
+          - beta
+          - candidate
+          - stable
+        default: stable
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install snapcraft
+        run: |
+          sudo chown root:root /
+          sudo snap install snapcraft --classic
+
+      - name: Show current channel map
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAP_STORE_CREDENTIALS }}
+        run: snapcraft status pihole-exporter
+
+      - name: Promote channels
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAP_STORE_CREDENTIALS }}
+          FROM_CHANNEL: ${{ inputs.from-channel }}
+          TO_CHANNEL: ${{ inputs.to-channel }}
+        run: |
+          rank() {
+            case "$1" in
+              edge) echo 1 ;;
+              beta) echo 2 ;;
+              candidate) echo 3 ;;
+              stable) echo 4 ;;
+            esac
+          }
+
+          risk_at() {
+            case "$1" in
+              1) echo edge ;;
+              2) echo beta ;;
+              3) echo candidate ;;
+              4) echo stable ;;
+            esac
+          }
+
+          from_rank="$(rank "$FROM_CHANNEL")"
+          to_rank="$(rank "$TO_CHANNEL")"
+
+          if [ "$from_rank" -ge "$to_rank" ]; then
+            echo "::error::from-channel ($FROM_CHANNEL) must be below to-channel ($TO_CHANNEL) in the ladder edge < beta < candidate < stable"
+            exit 1
+          fi
+
+          for (( r = from_rank + 1; r <= to_rank; r++ )); do
+            target="$(risk_at "$r")"
+            echo ">>> Promoting '$FROM_CHANNEL' to '$target'"
+            snapcraft promote pihole-exporter --from-channel="$FROM_CHANNEL" --to-channel="$target" --yes
+          done
+
+      - name: Show new channel map
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAP_STORE_CREDENTIALS }}
+        run: snapcraft status pihole-exporter
