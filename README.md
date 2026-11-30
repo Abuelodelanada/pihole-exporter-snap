@@ -5,11 +5,11 @@ Unofficial [snap](https://snapcraft.io) packaging of
 exposes the metrics of one or more [Pi-hole](https://pi-hole.net) v6 instances
 in Prometheus format.
 
-This repository contains only the packaging recipe:
+This repository contains the packaging recipe and its publishing CI:
 
 ```text
-snap/
-└── snapcraft.yaml
+.github/workflows/publish.yml   # CI: build & upload to the Snap Store
+snap/snapcraft.yaml             # the snap definition
 ```
 
 The exporter code lives upstream; this repo only defines how it is built and
@@ -71,9 +71,9 @@ snapcraft pack --use-lxd --build-for arm64
 
 Both the snap version and the version baked into the binary are derived
 automatically from the upstream tag (`source-tag: v1.4.0` in
-`snap/snapcraft.yaml`): to track a new release, just update that line. The
-build toolchain is the official `go/1.27/stable` snap (upstream builds with
-Go 1.27).
+`snap/snapcraft.yaml`): to track a new release, just update that line — the
+publishing CI does it automatically. The build toolchain is the official
+`go/1.27/stable` snap (upstream builds with Go 1.27).
 
 ## Installing
 
@@ -159,19 +159,63 @@ scrape_configs:
 Ready-made Grafana dashboards are listed in the
 [upstream README](https://github.com/eko/pihole-exporter/).
 
-## Publishing to the Snap Store (optional)
+## Publishing
 
-To publish to the [Snap Store](https://snapcraft.io/store) instead of
-installing with `--dangerous`:
+The snap is published automatically by
+[`.github/workflows/publish.yml`](.github/workflows/publish.yml):
+
+1. Runs daily (06:17 UTC) and on demand (*Run workflow*).
+2. Compares the latest release of eko/pihole-exporter with the `source-tag`
+   pinned in `snap/snapcraft.yaml`.
+3. On a new upstream release, it bumps `source-tag`, builds all six
+   architectures, uploads each package to the Snap Store and releases it to
+   the **stable** channel of
+   [snapcraft.io/pihole-exporter](https://snapcraft.io/pihole-exporter)
+   (see *Channels* below for the other channels).
+4. On success, it commits the `source-tag` bump back to this repository, so
+   the repo always reflects what is published. If any step fails, nothing is
+   committed and the next scheduled run retries.
+
+One-time setup: export a store credential and add it as the
+`SNAP_STORE_CREDENTIALS` secret in the repository settings (*Settings →
+Secrets and variables → Actions*):
 
 ```bash
 snapcraft login
-snapcraft register pihole-exporter
-snapcraft upload --release=stable pihole-exporter_1.4.0_amd64.snap
+snapcraft export-login --snaps pihole-exporter --channels stable,candidate,beta,edge exported-login.txt
 ```
 
-If the name `pihole-exporter` is already registered in the store, package
-under a different name (`name:` in `snapcraft.yaml`).
+Notes:
+
+- The credential is scoped to the snap and to the channels listed above;
+  include only the channels the workflow should be able to release to.
+- The workflow pushes a commit to the default branch; if it is protected,
+  allow `github-actions[bot]` to push or bypass the protection.
+
+### Channels
+
+Scheduled runs always release to `stable` (`latest/stable`). Manual runs
+(*Run workflow*) can override this with the **channels** input, combined with
+**force** to rebuild the currently packaged version:
+
+| Goal                                       | force  | channels           |
+| ------------------------------------------ | ------ | ----------------- |
+| Automatic: new upstream release → stable   | —      | —                 |
+| Try the current version on `latest/edge`   | true   | `edge`            |
+| Release the current version to `candidate` | true   | `candidate`       |
+| Release to several channels at once        | true   | `edge,beta,stable`|
+
+To promote an already-uploaded revision between channels instead of
+rebuilding (e.g. `candidate` → `stable` after some testing):
+
+```bash
+snapcraft promote pihole-exporter --from-channel=candidate --to-channel=stable --yes
+```
+
+Manual publishing is still possible without the CI: `snapcraft login`, then
+`snapcraft upload --release=<channels> <file>.snap` for each architecture,
+plus `snapcraft release <name> <revision> <channels>` for revisions that are
+already in the store.
 
 ## License
 
