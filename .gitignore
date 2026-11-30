@@ -1,0 +1,6 @@
+*.snap
+/parts/
+/stage/
+/prime/
+/build/
+/snap/.snapcraft/

@@ -1,0 +1,108 @@
+name: pihole-exporter
+title: Pi-hole exporter
+summary: Prometheus exporter for the Pi-hole network ad blocker
+description: |
+  Prometheus exporter for the Pi-hole network-wide ad blocker.
+
+  It scrapes the Pi-hole v6 web API and exposes DNS and blocking
+  metrics (domains blocked, queries and ads today, ads percentage,
+  top queries, top sources, forward destinations, ...) on a /metrics
+  endpoint, by default on port 9617, ready to be scraped by
+  Prometheus or Grafana Alloy.
+
+  The pihole-exporter command is the upstream binary unmodified: it
+  takes the same CLI options and environment variables, so the
+  upstream usage documentation applies as-is, for example:
+
+    pihole-exporter -pihole_hostname 192.168.1.10 -pihole_password azerty
+
+  A single instance can monitor multiple Pi-hole instances by setting
+  comma-separated values in PIHOLE_HOSTNAME, PIHOLE_PROTOCOL,
+  PIHOLE_PORT and PIHOLE_PASSWORD.
+
+  An optional systemd service is included for always-on scraping. It
+  is disabled on install so it never conflicts with manual runs:
+
+    snap start pihole-exporter.daemon    # enable and start the service
+    snap stop pihole-exporter.daemon     # stop it and free port 9617
+
+  The service reads the same environment variables as the binary;
+  set them with a systemd drop-in:
+
+    sudo systemctl edit snap.pihole-exporter.daemon
+
+    [Service]
+    Environment=PIHOLE_HOSTNAME=192.168.1.2
+    Environment=PIHOLE_PASSWORD=secret
+
+  Snap packaging of the upstream project eko/pihole-exporter:
+  https://github.com/eko/pihole-exporter
+license: MIT
+website: https://github.com/eko/pihole-exporter
+source-code: https://github.com/eko/pihole-exporter
+issues: https://github.com/eko/pihole-exporter/issues
+contact: https://github.com/Abuelodelanada/pihole-exporter-snap/issues
+grade: stable
+confinement: strict
+base: core24
+adopt-info: pihole-exporter
+
+platforms:
+  amd64:
+    build-on: [amd64]
+    build-for: [amd64]
+  arm64:
+    build-on: [amd64]
+    build-for: [arm64]
+  armhf:
+    build-on: [amd64]
+    build-for: [armhf]
+  ppc64el:
+    build-on: [amd64]
+    build-for: [ppc64el]
+  s390x:
+    build-on: [amd64]
+    build-for: [s390x]
+  riscv64:
+    build-on: [amd64]
+    build-for: [riscv64]
+
+apps:
+  pihole-exporter:
+    command: bin/pihole-exporter
+    plugs:
+      - network
+      - network-bind
+  daemon:
+    command: bin/pihole-exporter
+    daemon: simple
+    install-mode: disable
+    restart-condition: on-failure
+    plugs:
+      - network
+      - network-bind
+
+parts:
+  pihole-exporter:
+    plugin: go
+    source: https://github.com/eko/pihole-exporter.git
+    source-type: git
+    source-tag: v1.4.0
+    build-snaps:
+      - go/1.27/stable
+    build-environment:
+      - CGO_ENABLED: "0"
+    override-pull: |
+      craftctl default
+      craftctl set version="$(git describe --tags | sed 's/^v//')"
+    override-build: |
+      case "$CRAFT_ARCH_BUILD_FOR" in
+        amd64)   export GOARCH=amd64 ;;
+        arm64)   export GOARCH=arm64 ;;
+        armhf)   export GOARCH=arm GOARM=7 ;;
+        ppc64el) export GOARCH=ppc64le ;;
+        s390x)   export GOARCH=s390x ;;
+        riscv64) export GOARCH=riscv64 ;;
+      esac
+      mkdir -p "$CRAFT_PART_INSTALL/bin"
+      go build -trimpath -ldflags="-s -w -X main.version=$(craftctl get version)" -o "$CRAFT_PART_INSTALL/bin/pihole-exporter" .
