@@ -71,9 +71,11 @@ jobs:
       - name: Install snapcraft and LXD
         if: steps.check.outputs.build == 'true'
         run: |
+          sudo chown root:root /
           sudo snap install snapcraft --classic
           sudo snap install lxd
           sudo lxd init --auto
+          sudo iptables -P FORWARD ACCEPT
 
       - name: Build all platforms
         if: steps.check.outputs.build == 'true'
