@@ -2,41 +2,18 @@ name: pihole-exporter
 title: Pi-hole exporter
 summary: Prometheus exporter for the Pi-hole network ad blocker
 description: |
-  Prometheus exporter for the Pi-hole network-wide ad blocker.
+  Prometheus exporter for the Pi-hole network-wide ad blocker. It scrapes
+  the Pi-hole v6 web API and exposes its metrics in Prometheus format on
+  /metrics, port 9617 by default: domains blocked, DNS queries and ads
+  today, ads percentage, top queries, top sources and forward
+  destinations. One exporter can monitor several Pi-hole instances.
 
-  It scrapes the Pi-hole v6 web API and exposes DNS and blocking
-  metrics (domains blocked, queries and ads today, ads percentage,
-  top queries, top sources, forward destinations, ...) on a /metrics
-  endpoint, by default on port 9617, ready to be scraped by
-  Prometheus or Grafana Alloy.
-
-  The pihole-exporter command is the upstream binary unmodified: it
-  takes the same CLI options and environment variables, so the
-  upstream usage documentation applies as-is, for example:
-
-    pihole-exporter -pihole_hostname 192.168.1.10 -pihole_password azerty
-
-  A single instance can monitor multiple Pi-hole instances by setting
-  comma-separated values in PIHOLE_HOSTNAME, PIHOLE_PROTOCOL,
-  PIHOLE_PORT and PIHOLE_PASSWORD.
-
-  An optional systemd service is included for always-on scraping. It
-  is disabled on install so it never conflicts with manual runs:
-
-    snap start pihole-exporter.daemon    # enable and start the service
-    snap stop pihole-exporter.daemon     # stop it and free port 9617
-
-  The service reads the same environment variables as the binary;
-  set them with a systemd drop-in:
-
-    sudo systemctl edit snap.pihole-exporter.daemon
-
-    [Service]
-    Environment=PIHOLE_HOSTNAME=192.168.1.2
-    Environment=PIHOLE_PASSWORD=secret
-
-  Snap packaging of the upstream project eko/pihole-exporter:
-  https://github.com/eko/pihole-exporter
+  The pihole-exporter command is the upstream binary, unmodified, and
+  accepts the same CLI options and environment variables as upstream
+  (PIHOLE_HOSTNAME, PIHOLE_PORT, PIHOLE_PASSWORD, ...). An optional
+  systemd service (pihole-exporter.daemon) provides always-on scraping;
+  it is disabled on install and can be enabled with:
+  snap start pihole-exporter.daemon
 license: MIT
 website: https://github.com/eko/pihole-exporter
 source-code: https://github.com/eko/pihole-exporter
